@@ -27,11 +27,11 @@ try {
     if (!$filas) { throw new DomainException('Sin beneficiarios.'); }
     $logo = null;
     if ($modo==='pdf') {
-        $archivo = $pdo->query('SELECT logo_archivo FROM configuracion_general WHERE id_config=1')->fetchColumn();
+        try { $archivo = $pdo->query('SELECT logo_archivo FROM configuracion_general WHERE id_config=1')->fetchColumn(); } catch (Throwable $e) { $archivo = null; error_log('Cierre 2026 logo: '.$e->getMessage()); }
         if ($archivo) {
             $ruta = __DIR__.'/assets/logo/'.basename((string)$archivo);
             if (is_readable($ruta) && is_file($ruta)) {
-                $mime = mime_content_type($ruta);
+                $mime = function_exists('mime_content_type') ? mime_content_type($ruta) : false;
                 if (in_array($mime,['image/png','image/jpeg','image/gif'],true)) { $logo='data:'.$mime.';base64,'.base64_encode(file_get_contents($ruta)); }
             }
         }
@@ -68,7 +68,6 @@ try {
         exit;
     }
     if ($modo==='pdf') {
-        require_once __DIR__.'/../vendor/autoload.php';
         ob_start();
         ?>
 <!doctype html><html lang="es"><head><meta charset="utf-8"><style>
@@ -95,7 +94,7 @@ try {
         .firma { margin-top: 40px; width: 250px; border-top: 1px solid #333; text-align: center; padding-top: 6px; }
         .muted { color: #666; }
     </style>
-<style>.boleta{page-break-after:always}.boleta:last-child{page-break-after:auto}</style></head><body>
+<style>.boleta{page-break-after:always}.boleta:last-child{page-break-after:auto}.print-tools{padding:12px;background:#eef1fb;margin-bottom:16px}@media print{.print-tools{display:none}}</style></head><body><div class="print-tools"><button onclick="window.print()">Imprimir / guardar como PDF</button></div>
 <?php foreach($filas as $f): ?>
 <section class="boleta">
 <div class="header"><div class="brand"><div class="brand-left">
@@ -118,13 +117,27 @@ try {
 <?php endforeach; ?></body></html>
 <?php
         $html=ob_get_clean();
-        $options=new \Dompdf\Options();
-        $options->set('isRemoteEnabled',false);
-        $pdf=new \Dompdf\Dompdf($options);
-        $pdf->loadHtml($html,'UTF-8');
-        $pdf->setPaper('letter','portrait');
-        $pdf->render();
-        $pdf->stream('preliquidacion_2026.pdf',['Attachment'=>false]);
+        try {
+            $autoload = __DIR__.'/../vendor/autoload.php';
+            if (!is_readable($autoload)) { throw new RuntimeException('Autoload no disponible'); }
+            require_once $autoload;
+            if (!class_exists(\Dompdf\Dompdf::class)) { throw new RuntimeException('Dompdf no disponible'); }
+            $options=new \Dompdf\Options();
+            $options->set('isRemoteEnabled',false);
+            $pdf=new \Dompdf\Dompdf($options);
+            $pdf->loadHtml(preg_replace('~<div class="print-tools">.*?</div>~s','',$html),'UTF-8');
+            $pdf->setPaper('letter','portrait');
+            $pdf->render();
+            $bytes=$pdf->output();
+            if (substr($bytes,0,5)!=='%PDF-') { throw new RuntimeException('PDF inválido'); }
+            header('Content-Type: application/pdf');
+            header('Content-Disposition: inline; filename="preliquidacion_2026.pdf"');
+            echo $bytes;
+        } catch (Throwable $e) {
+            error_log('Cierre 2026 PDF: '.$e->getMessage());
+            header('Content-Type: text/html; charset=UTF-8');
+            echo $html;
+        }
         exit;
     }
 } catch (Throwable $e) {
@@ -134,7 +147,7 @@ try {
 }
 ?>
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cierre 2026</title><style>
-body{font:15px Arial,sans-serif;margin:24px;color:#1f2937} table{border-collapse:collapse;width:100%}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left;white-space:nowrap}th{background:#eef1fb}a{color:#1a237e}nav{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}.scroll{overflow:auto}
+body{font:15px Arial,sans-serif;margin:0;padding:28px;background:#f6f7fb;color:#1f2937}h1{color:#1a237e}table{border-collapse:collapse;width:100%;background:white}td,th{padding:11px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}th{background:#1a237e;color:white}a{color:#1a237e}nav{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}nav a,button{background:#1a237e;color:white;padding:9px 13px;border-radius:6px;text-decoration:none;border:0;cursor:pointer}select{padding:8px;border:1px solid #cbd5e1;border-radius:6px}.scroll{overflow:auto;border:1px solid #e2e8f0;border-radius:8px}tbody tr:hover{background:#eef1fb}
 </style></head><body>
 <h1>Creciendo Juntos — Liquidación anual</h1><form method="get"><label for="anio">Año de liquidación: </label><select id="anio" name="anio"><?php for($a=2025;$a<=max(2027,(int)date('Y')+1);$a++): ?><option value="<?=$a?>" <?=$a===2026?'selected':''?>><?=$a?></option><?php endfor; ?></select> <button type="submit">Consultar año</button></form><p>Consulta de solo lectura. Estado de pago no verificado.</p>
 <nav><a href="liquidaciones.php">Volver al módulo</a><?php foreach(['todos'=>'Todos','alex'=>'Don Alex','dora'=>'Dora','otros'=>'Otros'] as $g=>$label): ?><a href="<?=c26url(['grupo'=>$g])?>"><?=c26h($label)?></a><?php endforeach; ?></nav>
