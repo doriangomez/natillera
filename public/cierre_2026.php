@@ -228,12 +228,16 @@ try {
 <?php endforeach; ?>
 <tr><td><strong>Total aportado</strong></td><td class="text-right"><strong><?=c26m($f['ahorro'])?></strong></td><td class="text-right"><strong><?=c26m($acumulado)?></strong></td></tr>
 </tbody></table></div>
-<div class="section"><h2 class="section-title">Pollas — Resultados del período</h2>
-<table class="table"><thead><tr><th>Mes</th><th>Número ganador</th><th>Estado del aporte</th></tr></thead><tbody>
-<?php for($i=0;$i<12;$i++): $y=$i===0?2025:2026; $m=$i===0?12:$i; $clave=sprintf('%04d-%02d',$y,$m); $aporte=$detallesPolla[$sid][$clave]??0; ?>
-<tr><td><?=c26h($meses[$m].' '.$y)?></td><td><?=c26h($ganadores[$clave]??'Sin registrar')?></td><td><?= $aporte>=20000?'Pagado':($aporte>0?'Parcial':'Sin aporte registrado') ?></td></tr>
-<?php endfor; ?>
-</tbody></table></div>
+<div class="section"><h2 class="section-title">Pollas — Números ganadores</h2>
+<?php $abreviaturas=[1=>'Ene',2=>'Feb',3=>'Mar',4=>'Abr',5=>'May',6=>'Jun',7=>'Jul',8=>'Ago',9=>'Sep',10=>'Oct',11=>'Nov',12=>'Dic']; ?>
+<table class="table" style="table-layout:fixed;text-align:center;font-size:9pt"><thead><tr>
+<?php for($i=0;$i<12;$i++): $m=$i===0?12:$i; ?>
+<th style="text-align:center;padding:4px"><?=c26h($abreviaturas[$m])?></th>
+<?php endfor; ?></tr></thead><tbody><tr>
+<?php for($i=0;$i<12;$i++): $y=$i===0?2025:2026; $m=$i===0?12:$i; $clave=sprintf('%04d-%02d',$y,$m); ?>
+<td style="text-align:center;padding:4px;font-weight:bold"><?=c26h($ganadores[$clave]??'—')?></td>
+<?php endfor; ?></tr></tbody></table>
+<p class="meta">Diciembre 2025 a noviembre 2026.</p></div>
 <div class="section"><h2 class="section-title">Liquidación definitiva 2026</h2>
 <table class="table"><thead><tr><th>Concepto</th><th class="text-right">Valor</th></tr></thead><tbody>
 <tr><td>Ahorro acumulado</td><td class="text-right"><?=c26m($f['ahorro'])?></td></tr>
