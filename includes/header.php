@@ -278,10 +278,11 @@ $currentPage = basename($_SERVER['PHP_SELF']);
             <a class="nav-link-sidebar<?php echo $currentPage === 'retiros_caja.php' ? ' active' : ''; ?>" href="retiros_caja.php"><i class="bi bi-safe2"></i><span>Retiros a caja</span></a>
             <a class="nav-link-sidebar<?php echo $currentPage === 'bolsa_administracion.php' ? ' active' : ''; ?>" href="bolsa_administracion.php"><i class="bi bi-piggy-bank"></i><span>Bolsa administración</span></a>
             <a class="nav-link-sidebar<?php echo $currentPage === 'gastos.php' ? ' active' : ''; ?>" href="gastos.php"><i class="bi bi-receipt"></i><span>Gastos</span></a>
-            <a class="nav-link-sidebar<?php echo in_array($currentPage, ['liquidaciones.php', 'liquidacion_anticipada.php', 'liquidacion_definitiva.php'], true) ? ' active' : ''; ?>" href="liquidaciones.php"><i class="bi bi-calculator-fill"></i><span>Liquidaciones</span></a>
+            <a class="nav-link-sidebar<?php echo in_array($currentPage, ['liquidaciones.php', 'liquidacion_anticipada.php', 'liquidacion_definitiva.php', 'cierre_2026.php'], true) ? ' active' : ''; ?>" href="liquidaciones.php"><i class="bi bi-calculator-fill"></i><span>Liquidaciones</span></a>
             <div class="nav-submenu">
                 <a class="nav-link-submenu<?php echo $currentPage === 'liquidacion_anticipada.php' ? ' active' : ''; ?>" href="liquidacion_anticipada.php">Liquidación anticipada</a>
                 <a class="nav-link-submenu<?php echo $currentPage === 'liquidacion_definitiva.php' ? ' active' : ''; ?>" href="liquidacion_definitiva.php">Liquidación definitiva</a>
+                <?php if ($isAdmin): ?><a class="nav-link-submenu<?php echo $currentPage === 'cierre_2026.php' ? ' active' : ''; ?>" href="cierre_2026.php?anio=2026">Liquidación anual</a><?php endif; ?>
             </div>
             <a class="nav-link-sidebar<?php echo in_array($currentPage, ['reportes.php', 'reporte_ultimo_aporte.php', 'reporte_liquidaciones_conceptos.php'], true) ? ' active' : ''; ?>" href="reportes.php"><i class="bi bi-file-earmark-bar-graph"></i><span>Reportes</span></a>
             <div class="nav-submenu">
