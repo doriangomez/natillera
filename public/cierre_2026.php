@@ -30,6 +30,42 @@ try {
         $q = $pdo->query('SELECT id_socio, MAX(CASE WHEN saldo_capital_actual IS NULL OR saldo_intereses_actual IS NULL THEN 2 WHEN saldo_capital_actual > 0 OR saldo_intereses_actual > 0 THEN 1 ELSE 0 END) AS pendiente FROM prestamos GROUP BY id_socio');
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $p) { $estados[(int)$p['id_socio']] = (int)$p['pendiente'] === 2 ? 'No verificado' : ((int)$p['pendiente'] === 1 ? 'Saldo pendiente' : 'Al día'); }
     }
+    $detallesAhorro = [];
+    $detallesPolla = [];
+    $ganadores = [];
+    $meses = [1=>'Enero',2=>'Febrero',3=>'Marzo',4=>'Abril',5=>'Mayo',6=>'Junio',7=>'Julio',8=>'Agosto',9=>'Septiembre',10=>'Octubre',11=>'Noviembre',12=>'Diciembre'];
+    if (in_array($modo,['pdf','boleta'],true)) {
+        $idsDetalle = array_map('intval',array_column($filas,'id_socio'));
+        $marcas = implode(',',array_fill(0,count($idsDetalle),'?'));
+        $stmtDetalle = $pdo->prepare("SELECT id_socio,anio,mes,COALESCE(quincena,0) quincena,id_actividad,SUM(valor) valor
+          FROM movimientos WHERE id_socio IN ($marcas) AND id_actividad IN (5,8)
+          AND ((anio=2025 AND mes=12) OR (anio=2026 AND mes BETWEEN 1 AND 11))
+          GROUP BY id_socio,anio,mes,COALESCE(quincena,0),id_actividad
+          ORDER BY id_socio,anio,mes,quincena,id_actividad");
+        $stmtDetalle->execute($idsDetalle);
+        foreach ($stmtDetalle->fetchAll(PDO::FETCH_ASSOC) as $d) {
+            $sid=(int)$d['id_socio'];
+            $clave=sprintf('%04d-%02d',(int)$d['anio'],(int)$d['mes']);
+            $d['clave']=$clave;
+            $d['periodo']=$meses[(int)$d['mes']].' '.$d['anio'].((int)$d['quincena']>0?' - Q'.(int)$d['quincena']:'');
+            $d['valor']=cierre2026Importe($d['valor']);
+            if ((int)$d['id_actividad']===8) { $detallesAhorro[$sid][]=$d; }
+            else { $detallesPolla[$sid][$clave]=($detallesPolla[$sid][$clave]??0)+$d['valor']; }
+        }
+        foreach ($filas as $fila) {
+            $sid=(int)$fila['id_socio'];
+            if (array_sum(array_column($detallesAhorro[$sid]??[],'valor'))!==$fila['ahorro']
+                || array_sum($detallesPolla[$sid]??[])!==$fila['pollas']) {
+                throw new DomainException('Detalle no conciliado para socio '.$sid);
+            }
+        }
+        try {
+            $q=$pdo->query("SELECT anio,mes,numero_ganador FROM polla_resultados WHERE (anio=2025 AND mes=12) OR (anio=2026 AND mes BETWEEN 1 AND 11)");
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $g) {
+                $ganadores[sprintf('%04d-%02d',(int)$g['anio'],(int)$g['mes'])]=$g['numero_ganador'];
+            }
+        } catch (Throwable $e) { error_log('Cierre 2026 resultados polla: '.$e->getMessage()); }
+    }
     $logo = null;
     if (in_array($modo,['pdf','boleta'],true)) {
         try { $archivo = $pdo->query('SELECT logo_archivo FROM configuracion_general WHERE id_config=1')->fetchColumn(); } catch (Throwable $e) { $archivo = null; error_log('Cierre 2026 logo: '.$e->getMessage()); }
@@ -77,6 +113,7 @@ try {
         ?>
 <!doctype html><html lang="es"><head><meta charset="utf-8"><style>
             @page { margin: 1.5cm; }
+            thead { display: table-header-group; } tr { page-break-inside: avoid; }
             :root { color-scheme: light; }
             @font-face {
                 font-family: 'DejaVu Sans';
@@ -182,9 +219,22 @@ try {
 <div class="section"><h2 class="section-title">Datos del socio</h2>
 <table class="table"><thead><tr><th>Campo</th><th>Valor</th></tr></thead><tbody>
 <tr><td>Nombre</td><td><?=c26h($f['nombre_completo'])?></td></tr>
-<tr><td>Estado de préstamos</td><td><?=c26h($estados[(int)$f['id_socio']] ?? 'Al día')?></td></tr>
+<tr><td>Estado de préstamos (consulta actual)</td><td><?=c26h($estados[(int)$f['id_socio']] ?? 'Al día')?></td></tr>
 </tbody></table></div>
-<div class="section"><h2 class="section-title">Liquidación 2026</h2>
+<div class="section"><h2 class="section-title">Pagos de cuota — Ahorro acumulado</h2>
+<table class="table"><thead><tr><th>Período</th><th class="text-right">Valor aportado</th><th class="text-right">Acumulado</th></tr></thead><tbody>
+<?php $acumulado=0; $sid=(int)$f['id_socio']; foreach($detallesAhorro[$sid]??[] as $d): $acumulado+=$d['valor']; ?>
+<tr><td><?=c26h($d['periodo'])?></td><td class="text-right"><?=c26m($d['valor'])?></td><td class="text-right"><?=c26m($acumulado)?></td></tr>
+<?php endforeach; ?>
+<tr><td><strong>Total aportado</strong></td><td class="text-right"><strong><?=c26m($f['ahorro'])?></strong></td><td class="text-right"><strong><?=c26m($acumulado)?></strong></td></tr>
+</tbody></table></div>
+<div class="section"><h2 class="section-title">Pollas — Resultados del período</h2>
+<table class="table"><thead><tr><th>Mes</th><th>Número ganador</th><th>Estado del aporte</th></tr></thead><tbody>
+<?php for($i=0;$i<12;$i++): $y=$i===0?2025:2026; $m=$i===0?12:$i; $clave=sprintf('%04d-%02d',$y,$m); $aporte=$detallesPolla[$sid][$clave]??0; ?>
+<tr><td><?=c26h($meses[$m].' '.$y)?></td><td><?=c26h($ganadores[$clave]??'Sin registrar')?></td><td><?= $aporte>=20000?'Pagado':($aporte>0?'Parcial':'Sin aporte registrado') ?></td></tr>
+<?php endfor; ?>
+</tbody></table></div>
+<div class="section"><h2 class="section-title">Liquidación definitiva 2026</h2>
 <table class="table"><thead><tr><th>Concepto</th><th class="text-right">Valor</th></tr></thead><tbody>
 <tr><td>Ahorro acumulado</td><td class="text-right"><?=c26m($f['ahorro'])?></td></tr>
 <tr><td>Ganancia bruta</td><td class="text-right"><?=c26m(390000)?></td></tr>
