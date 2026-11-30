@@ -20,13 +20,13 @@ try {
     $todas = cierre2026Consultar($pdo);
     $modo = $_GET['modo'] ?? 'lista';
     $grupo = $_GET['grupo'] ?? 'todos';
-    if (!in_array($modo,['lista','pdf','excel'],true) || !in_array($grupo,['todos','alex','dora','otros'],true)) { throw new DomainException('Filtro inválido.'); }
+    if (!in_array($modo,['lista','pdf','excel','boleta'],true) || !in_array($grupo,['todos','alex','dora','otros'],true)) { throw new DomainException('Filtro inválido.'); }
     $id = isset($_GET['id']) ? filter_var($_GET['id'],FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]) : null;
     if ($id === false) { throw new DomainException('ID inválido.'); }
     $filas = array_values(array_filter($todas,static fn($f)=>($grupo==='todos'||$grupo===$f['grupo'])&&($id===null||$id===(int)$f['id_socio'])));
     if (!$filas) { throw new DomainException('Sin beneficiarios.'); }
     $logo = null;
-    if ($modo==='pdf') {
+    if (in_array($modo,['pdf','boleta'],true)) {
         try { $archivo = $pdo->query('SELECT logo_archivo FROM configuracion_general WHERE id_config=1')->fetchColumn(); } catch (Throwable $e) { $archivo = null; error_log('Cierre 2026 logo: '.$e->getMessage()); }
         if ($archivo) {
             $ruta = __DIR__.'/assets/logo/'.basename((string)$archivo);
@@ -67,7 +67,7 @@ try {
         } finally { fclose($tmp); }
         exit;
     }
-    if ($modo==='pdf') {
+    if (in_array($modo,['pdf','boleta'],true)) {
         ob_start();
         ?>
 <!doctype html><html lang="es"><head><meta charset="utf-8"><style>
@@ -117,6 +117,7 @@ try {
 <?php endforeach; ?></body></html>
 <?php
         $html=ob_get_clean();
+        if ($modo==='boleta') { header('Content-Type: text/html; charset=UTF-8'); echo $html; exit; }
         try {
             $autoload = __DIR__.'/../vendor/autoload.php';
             if (!is_readable($autoload)) { throw new RuntimeException('Autoload no disponible'); }
@@ -145,14 +146,30 @@ try {
     http_response_code(422);
     exit('No se generó la preliquidación. Verifique la conciliación y dependencias. No se registraron pagos.');
 }
+require __DIR__.'/../includes/header.php';
 ?>
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cierre 2026</title><style>
-body{font:15px Arial,sans-serif;margin:0;padding:28px;background:#f6f7fb;color:#1f2937}h1{color:#1a237e}table{border-collapse:collapse;width:100%;background:white}td,th{padding:11px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}th{background:#1a237e;color:white}a{color:#1a237e}nav{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}nav a,button{background:#1a237e;color:white;padding:9px 13px;border-radius:6px;text-decoration:none;border:0;cursor:pointer}select{padding:8px;border:1px solid #cbd5e1;border-radius:6px}.scroll{overflow:auto;border:1px solid #e2e8f0;border-radius:8px}tbody tr:hover{background:#eef1fb}
-</style></head><body>
-<h1>Creciendo Juntos — Liquidación anual</h1><form method="get"><label for="anio">Año de liquidación: </label><select id="anio" name="anio"><?php for($a=2025;$a<=max(2027,(int)date('Y')+1);$a++): ?><option value="<?=$a?>" <?=$a===2026?'selected':''?>><?=$a?></option><?php endfor; ?></select> <button type="submit">Consultar año</button></form><p>Consulta de solo lectura. Estado de pago no verificado.</p>
-<nav><a href="liquidaciones.php">Volver al módulo</a><?php foreach(['todos'=>'Todos','alex'=>'Don Alex','dora'=>'Dora','otros'=>'Otros'] as $g=>$label): ?><a href="<?=c26url(['grupo'=>$g])?>"><?=c26h($label)?></a><?php endforeach; ?></nav>
-<nav><a href="<?=c26url(['modo'=>'pdf','grupo'=>$grupo,'id'=>$id])?>">PDF de la selección</a><a href="<?=c26url(['modo'=>'excel','grupo'=>$grupo,'id'=>$id])?>">Excel de la selección</a></nav>
-<p><?=count($filas)?> socios — Total: <strong><?=c26m(array_sum(array_column($filas,'total')))?></strong></p>
-<div class="scroll"><table><thead><tr><th>ID</th><th>Socio</th><th>Ahorro</th><th>Bruta</th><th>Administración</th><th>Neta</th><th>Compensación</th><th>Total</th><th>PDF</th></tr></thead><tbody>
-<?php foreach($filas as $f): ?><tr><td><?=(int)$f['id_socio']?></td><td><?=c26h($f['nombre_completo'])?></td><td><?=c26m($f['ahorro'])?></td><td><?=c26m(390000)?></td><td>-<?=c26m(40000)?></td><td><?=c26m(350000)?></td><td><?=c26m($f['compensacion'])?></td><td><strong><?=c26m($f['total'])?></strong></td><td><a href="<?=c26url(['modo'=>'pdf','id'=>$f['id_socio']])?>">Ver</a></td></tr><?php endforeach; ?>
-</tbody></table></div></body></html>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+<div><h2 class="mb-1">Liquidación anual</h2><p class="text-muted mb-0">Diciembre 2025 – noviembre 2026 · Consulta de solo lectura</p></div>
+<form method="get" class="d-flex align-items-center gap-2"><label for="anio" class="form-label mb-0">Año</label><select class="form-select" id="anio" name="anio"><?php for($a=2025;$a<=max(2027,(int)date('Y')+1);$a++): ?><option value="<?=$a?>" <?=$a===2026?'selected':''?>><?=$a?></option><?php endfor; ?></select><button class="btn btn-primary">Consultar</button></form>
+</div>
+<div class="row g-3 mb-4">
+<?php foreach(['Beneficiarios'=>count($filas),'Ganancia neta individual'=>c26m(350000),'Total de la selección'=>c26m(array_sum(array_column($filas,'total')))] as $label=>$value): ?>
+<div class="col-md-4"><div class="card h-100 shadow-sm"><div class="card-body"><div class="text-muted small"><?=c26h($label)?></div><div class="fs-4 fw-semibold"><?=c26h($value)?></div></div></div></div>
+<?php endforeach; ?></div>
+<div class="card mb-4"><div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2"><span class="fw-semibold"><i class="bi bi-people"></i> Beneficiarios</span><div class="d-flex flex-wrap gap-2">
+<?php foreach(['todos'=>'Todos','alex'=>'Don Alex','dora'=>'Dora','otros'=>'Otros'] as $g=>$label): ?><a class="btn btn-sm <?=$grupo===$g?'btn-primary':'btn-outline-primary'?>" href="<?=c26url(['grupo'=>$g])?>"><?=c26h($label)?></a><?php endforeach; ?>
+</div></div><div class="card-body">
+<div class="d-flex flex-wrap gap-2 mb-3"><button class="btn btn-outline-primary" type="button" data-boleta="<?=c26url(['modo'=>'boleta','grupo'=>$grupo,'id'=>$id])?>"><i class="bi bi-printer"></i> Imprimir selección</button><a class="btn btn-outline-danger" target="_blank" rel="noopener" href="<?=c26url(['modo'=>'pdf','grupo'=>$grupo,'id'=>$id])?>"><i class="bi bi-file-earmark-pdf"></i> PDF</a><a class="btn btn-outline-success" href="<?=c26url(['modo'=>'excel','grupo'=>$grupo,'id'=>$id])?>"><i class="bi bi-file-earmark-excel"></i> Excel</a></div>
+<div class="alert alert-info py-2">Administración y compensaciones descontadas una sola vez. Estado de pago no verificado.</div>
+<div class="table-responsive"><table class="table table-sm table-striped align-middle"><thead><tr><th>ID</th><th>Socio</th><th class="text-end">Ahorro</th><th class="text-end">Bruta</th><th class="text-end">Administración</th><th class="text-end">Neta</th><th class="text-end">Compensación</th><th class="text-end">Total</th><th>Boleta</th></tr></thead><tbody>
+<?php foreach($filas as $f): ?><tr><td><?=(int)$f['id_socio']?></td><td><?=c26h($f['nombre_completo'])?></td><td class="text-end"><?=c26m($f['ahorro'])?></td><td class="text-end"><?=c26m(390000)?></td><td class="text-end">-<?=c26m(40000)?></td><td class="text-end"><?=c26m(350000)?></td><td class="text-end"><?=c26m($f['compensacion'])?></td><td class="text-end fw-bold"><?=c26m($f['total'])?></td><td><button type="button" class="btn btn-sm btn-outline-primary" data-boleta="<?=c26url(['modo'=>'boleta','id'=>$f['id_socio']])?>">Ver</button></td></tr><?php endforeach; ?>
+</tbody></table></div></div></div>
+<div class="modal fade" id="c26Modal" tabindex="-1" aria-labelledby="c26ModalTitle" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="c26ModalTitle">Comprobante de liquidación anual</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body p-0"><iframe title="Vista previa del comprobante" id="c26Frame" style="width:100%;height:72vh;border:0" src="about:blank"></iframe></div><div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button></div></div></div></div>
+<script>
+document.addEventListener('DOMContentLoaded',function(){
+ const el=document.getElementById('c26Modal'), frame=document.getElementById('c26Frame');
+ document.querySelectorAll('[data-boleta]').forEach(function(btn){btn.addEventListener('click',function(){frame.src=btn.dataset.boleta;bootstrap.Modal.getOrCreateInstance(el).show();});});
+ el.addEventListener('hidden.bs.modal',function(){frame.src='about:blank';});
+});
+</script>
+<?php require __DIR__.'/../includes/footer.php'; ?>
