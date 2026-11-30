@@ -38,14 +38,14 @@ try {
     }
     if ($modo==='excel') {
         require_once __DIR__.'/../vendor/autoload.php';
-        $libro = new \\PhpOffice\\PhpSpreadsheet\\Spreadsheet();
+        $libro = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
         $hoja = $libro->getActiveSheet();
         $hoja->setTitle('Liquidación 2026');
         $hoja->fromArray(['ID','Socio','Grupo','Ahorro','Ganancia bruta','Administración','Ganancia neta','Compensación','Total a recibir','Estado'],null,'A1');
         $n=2;
         foreach ($filas as $f) {
             $hoja->setCellValue('A'.$n,(int)$f['id_socio']);
-            $hoja->setCellValueExplicit('B'.$n,$f['nombre_completo'],\\PhpOffice\\PhpSpreadsheet\\Cell\\DataType::TYPE_STRING);
+            $hoja->setCellValueExplicit('B'.$n,$f['nombre_completo'],\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $hoja->fromArray([$f['grupo'],$f['ahorro'],390000,40000,350000,$f['compensacion'],$f['total'],'No verificado'],null,'C'.$n);
             $n++;
         }
@@ -60,7 +60,7 @@ try {
         if (!$tmp) { throw new RuntimeException('Archivo temporal no disponible.'); }
         try {
             $path=stream_get_meta_data($tmp)['uri'];
-            (new \\PhpOffice\\PhpSpreadsheet\\Writer\\Xlsx($libro))->save($path);
+            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($libro))->save($path);
             header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
             header('Content-Disposition: attachment; filename="liquidacion_2026.xlsx"');
             readfile($path);
@@ -118,9 +118,9 @@ try {
 <?php endforeach; ?></body></html>
 <?php
         $html=ob_get_clean();
-        $options=new \\Dompdf\\Options();
+        $options=new \Dompdf\Options();
         $options->set('isRemoteEnabled',false);
-        $pdf=new \\Dompdf\\Dompdf($options);
+        $pdf=new \Dompdf\Dompdf($options);
         $pdf->loadHtml($html,'UTF-8');
         $pdf->setPaper('letter','portrait');
         $pdf->render();
