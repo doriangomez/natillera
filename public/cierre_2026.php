@@ -8,7 +8,14 @@ header('Cache-Control: private, no-store');
 header('X-Content-Type-Options: nosniff');
 function c26h($v): string { return htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
 function c26m($v): string { return '$'.number_format((int)$v,0,',','.'); }
-function c26url(array $p): string { return c26h('?'.http_build_query($p)); }
+function c26url(array $p): string { return c26h('?'.http_build_query(['anio'=>2026]+$p)); }
+$anio = filter_var($_GET['anio'] ?? 2026, FILTER_VALIDATE_INT);
+if ($anio === false || $anio < 2025 || $anio > 2100) { http_response_code(400); exit('Año inválido.'); }
+if ($anio !== 2026) {
+    header('Content-Type: text/html; charset=UTF-8');
+    echo '<!doctype html><html lang="es"><meta charset="utf-8"><title>Liquidación anual</title><body><h1>Liquidación anual '.c26h($anio).'</h1><p>Este período todavía no tiene parámetros ni beneficiarios certificados. No se calcularán importes utilizando datos de otro año.</p><a href="cierre_2026.php?anio=2026">Volver a 2026</a> | <a href="liquidaciones.php">Volver al módulo</a></body></html>';
+    exit;
+}
 try {
     $todas = cierre2026Consultar($pdo);
     $modo = $_GET['modo'] ?? 'lista';
@@ -129,7 +136,7 @@ try {
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cierre 2026</title><style>
 body{font:15px Arial,sans-serif;margin:24px;color:#1f2937} table{border-collapse:collapse;width:100%}td,th{padding:9px;border-bottom:1px solid #ddd;text-align:left;white-space:nowrap}th{background:#eef1fb}a{color:#1a237e}nav{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}.scroll{overflow:auto}
 </style></head><body>
-<h1>Creciendo Juntos — Cierre 2026</h1><p>Consulta de solo lectura. Estado de pago no verificado.</p>
+<h1>Creciendo Juntos — Liquidación anual</h1><form method="get"><label for="anio">Año de liquidación: </label><select id="anio" name="anio"><?php for($a=2025;$a<=max(2027,(int)date('Y')+1);$a++): ?><option value="<?=$a?>" <?=$a===2026?'selected':''?>><?=$a?></option><?php endfor; ?></select> <button type="submit">Consultar año</button></form><p>Consulta de solo lectura. Estado de pago no verificado.</p>
 <nav><a href="liquidaciones.php">Volver al módulo</a><?php foreach(['todos'=>'Todos','alex'=>'Don Alex','dora'=>'Dora','otros'=>'Otros'] as $g=>$label): ?><a href="<?=c26url(['grupo'=>$g])?>"><?=c26h($label)?></a><?php endforeach; ?></nav>
 <nav><a href="<?=c26url(['modo'=>'pdf','grupo'=>$grupo,'id'=>$id])?>">PDF de la selección</a><a href="<?=c26url(['modo'=>'excel','grupo'=>$grupo,'id'=>$id])?>">Excel de la selección</a></nav>
 <p><?=count($filas)?> socios — Total: <strong><?=c26m(array_sum(array_column($filas,'total')))?></strong></p>
